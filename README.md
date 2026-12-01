@@ -155,6 +155,7 @@ Réagir attribue le rôle, retirer la réaction le retire.
 | `/cinema inscrire message membre` | Inscrit de force un membre (pseudo, mention ou ID) |
 | `/cinema desinscrire message membre` | Retire un membre de la séance |
 | `/cinema places message nombre` | Change le nombre total de places |
+| `/cinema date message date [heure] [prevenir]` | Change la date (et l'heure si précisée) ; prévient les inscrits en MP sauf `prevenir: False` |
 | `/cinema annuler message [raison]` | Annule la séance et prévient les inscrits en MP |
 
 - `film` : autocomplétion TMDB en direct ; un identifiant TMDB ou un titre libre marchent aussi.

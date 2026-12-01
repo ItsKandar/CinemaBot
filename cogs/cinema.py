@@ -545,6 +545,90 @@ class Cinema(commands.GroupCog, name="cinema", description="Séances de cinéma 
         )
         await interaction.followup.send(f"Séance mise à jour : {nombre} place(s).{avertissement}", ephemeral=True)
 
+    @app_commands.command(name="date", description="Changer la date ou l'heure d'une séance")
+    @app_commands.describe(
+        message="Identifiant ou lien du message de la séance",
+        date="Nouvelle date, format JJ/MM/AAAA",
+        heure="Nouvelle heure, format HH:MM (par défaut : heure actuelle de la séance)",
+        prevenir="Prévenir les inscrits en MP (oui par défaut)",
+    )
+    @app_commands.checks.has_permissions(manage_events=True)
+    @app_commands.default_permissions(manage_events=True)
+    @app_commands.guild_only()
+    async def date(
+        self,
+        interaction: discord.Interaction,
+        message: str,
+        date: str,
+        heure: str | None = None,
+        prevenir: bool = True,
+    ) -> None:
+        await interaction.response.defer(ephemeral=True)
+        async with self.store.lock:
+            try:
+                record = await self._fetch_screening(interaction, message)
+                ancien = datetime.fromisoformat(record["datetime"])
+                if heure is None:
+                    heure = f"{ancien:%H:%M}"
+                nouveau = parse_datetime(date, heure)
+            except ValueError as exc:
+                await interaction.followup.send(str(exc), ephemeral=True)
+                return
+            if record.get("annulee"):
+                await interaction.followup.send(
+                    "Cette séance est annulée : impossible de changer sa date.", ephemeral=True
+                )
+                return
+            if nouveau < datetime.now(TIMEZONE):
+                await interaction.followup.send(
+                    f"Le {nouveau:%d/%m/%Y à %H:%M} est déjà passé : vérifie la date "
+                    "(et précise l'année si besoin).",
+                    ephemeral=True,
+                )
+                return
+            if nouveau == ancien:
+                await interaction.followup.send(
+                    f"La séance est déjà le {nouveau:%d/%m/%Y à %H:%M}.", ephemeral=True
+                )
+                return
+            record["datetime"] = nouveau.isoformat()
+            inscrits = list(record["participants"])
+            self.store.save()
+            await self._refresh(record)
+
+        movie = Movie.from_dict(record["movie"])
+        prevenus = 0
+        if prevenir:
+            lien = (
+                f"https://discord.com/channels/{record['guild_id']}"
+                f"/{record['channel_id']}/{record['message_id']}"
+            )
+            texte = (
+                f"🗓️ La séance **{movie.label}** change de date : "
+                f"~~{discord.utils.format_dt(ancien, 'f')}~~ → "
+                f"**{discord.utils.format_dt(nouveau, 'F')}**.\n{lien}"
+            )
+            for user_id in inscrits:
+                user = self.bot.get_user(user_id) or await self._safe_fetch_user(user_id)
+                if user is None:
+                    continue
+                try:
+                    await user.send(texte)
+                    prevenus += 1
+                except discord.HTTPException:
+                    pass
+
+        bilan = (
+            f"{prevenus}/{len(inscrits)} inscrit(s) prévenu(s) en MP."
+            if prevenir
+            else "Inscrits non prévenus."
+        )
+        await interaction.followup.send(
+            f"Séance **{movie.label}** déplacée du {ancien:%d/%m/%Y à %H:%M} "
+            f"au {nouveau:%d/%m/%Y à %H:%M}. {bilan}",
+            ephemeral=True,
+        )
+
     @app_commands.command(name="annuler", description="Annuler une séance")
     @app_commands.describe(
         message="Identifiant ou lien du message de la séance",
