@@ -49,6 +49,13 @@ python3 -m venv .venv
   ajouter des réactions, gérer les messages, lire l'historique.
 - Le rôle du bot doit être **au-dessus** des rôles qu'il distribue.
 
+# Déploiement
+
+Chaque push sur `main` construit l'image et la publie sur `ghcr.io/itskandar/cinemabot`
+(`:latest` et `:<commit>`, workflow [image.yml](.github/workflows/image.yml)). En production
+le bot tourne dans k3s, qui vérifie ghcr.io toutes les 5 minutes et redémarre le bot sur la
+nouvelle image. Les pull requests ne font que la vérification (compilation et imports).
+
 # Docker
 
 ```sh
